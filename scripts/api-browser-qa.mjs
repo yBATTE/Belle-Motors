@@ -1,0 +1,48 @@
+import {chromium} from '@playwright/test';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const root=path.resolve(import.meta.dirname,'..');
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':undefined)});
+const context=await browser.newContext();
+let mode='ok';
+const errors=[];
+const products=[{id:'one',slug:'auto-desde-lb',name:'Toyota GR Yaris',category:'Sport',salePrice:0,currency:'USD',vehicleDetails:{brand:'Toyota',model:'GR Yaris',year:2023,kms:1300},description:'Unidad cargada desde LB Business',images:[{url:'https://images.test/2.jpg',order:1},{url:'https://images.test/1.jpg',order:0,isCover:true}]}];
+await context.route('https://api.lbcodeworks.com.ar/**',route=>route.fulfill({status:mode==='error'?503:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify({business:{slug:'belle-motors',logoUrl:'https://images.test/logo.png'},products:mode==='empty'?[]:products})}));
+await context.route('https://images.test/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#454545"/></svg>'}));
+await context.route('http://belle.local/**',async route=>{
+ const u=new URL(route.request().url());let name=u.pathname.replace(/^\//,'');
+ if(!name.startsWith('assets/')&&!name.startsWith('brand/'))name='index.html';
+ const data=await fs.readFile(path.join(root,'dist',name));
+ await route.fulfill({contentType:name.endsWith('.jpg')?'image/jpeg':name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html',body:data});
+});
+const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+for(const width of [390,1440]){
+ await page.setViewportSize({width,height:900});
+ await page.goto('http://belle.local/vehiculos');
+ await page.locator('.vehicle-card').waitFor({state:'attached'});
+ assert.equal(await page.locator('.vehicle-card').count(),1);
+ assert.match(await page.locator('.vehicle-card').textContent(),/Consultar precio/);
+ assert.match(await page.locator('.vehicle-card img').getAttribute('src'),/1.jpg/);
+ await page.locator('.vehicle-card').scrollIntoViewIfNeeded();
+ await page.locator('.vehicle-card .vehicle-image').click();
+ await page.getByText('Unidad cargada desde LB Business',{exact:true}).waitFor({state:'attached'});
+ assert.equal(await page.locator('.thumbnails button').count(),2);
+ await page.getByRole('button',{name:'Foto siguiente'}).click();
+ assert.equal(await page.locator('.photo-count').textContent(),'2 / 2');
+ await page.getByRole('button',{name:'Foto anterior'}).click();
+ assert.equal(await page.locator('.photo-count').textContent(),'1 / 2');
+ assert.equal(await page.locator('.gallery-main img').evaluate(el=>getComputedStyle(el).objectFit),'contain');
+ assert.equal(await page.locator('a[href=""]').count(),0);
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.goto('http://belle.local/');await page.locator('.vehicle-card').waitFor({state:'attached'});
+ assert.equal(await page.locator('.vehicle-card').count(),1);
+ assert(await page.locator('.hero-image').evaluate(img=>img.decode().then(()=>img.naturalWidth>0)));
+ assert.equal(await page.locator('.brand img').first().getAttribute('src'),'https://images.test/logo.png');
+}
+mode='empty';await page.goto('http://belle.local/');await page.getByText(/Estamos preparando nuestra próxima selección/).waitFor({state:'attached'});
+mode='error';await page.goto('http://belle.local/vehiculos');await page.getByRole('alert').waitFor({state:'attached'});
+mode='ok';products[0].images=[];await page.goto('http://belle.local/vehiculos/auto-desde-lb');await page.getByText('Unidad cargada desde LB Business',{exact:true}).waitFor({state:'attached'});
+assert.equal(await page.getByRole('button',{name:'Foto siguiente'}).count(),0);
+assert.deepEqual(errors,[]);
+await browser.close();console.log('OK: catálogo API, fichas, orden de fotos, precio 0, logo remoto, móvil, vacío, error y sin fotos.');

@@ -1,0 +1,21 @@
+# Dependencias y compilación
+node_modules/
+node_modules-backup-*/
+dist/
+
+# Variables de entorno
+.env*
+!.env.example
+
+# Respaldos de dependencias
+package-lock-backup-*.json
+
+# Configuración local de Vercel
+.vercel/
+
+# Registros
+*.log
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db

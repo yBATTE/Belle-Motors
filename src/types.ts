@@ -1,0 +1,2 @@
+export interface Vehicle { id:string; slug:string; brand:string; model:string; version?:string; fuel?:string; year?:number; mileage?:number; mileageUnit?:'km'|'millas'; engine?:string; transmission?:string; color?:string; power?:string; drive?:string; description:string; equipment:string[]; price:number|null; currency?:'ARS'|'USD'; status:'confirm'|'sold'; sourceUrl:string; sourceDate:string; photos:string[]; }
+export interface VehicleRepository { list():Promise<Vehicle[]>; find(slug:string):Promise<Vehicle|undefined>; }

@@ -1,0 +1,1 @@
+export const company = { name:'Belle Motors', location:'Buenos Aires, Argentina', instagram:'https://www.instagram.com/belle.motorsar/', instagramHandle:'@belle.motorsar', logo:'/brand/logo.png', demo:true };
